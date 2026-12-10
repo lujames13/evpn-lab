@@ -1,0 +1,77 @@
+# EVPN/VXLAN lab - Milestone 1
+# 2 spines + 2 leaves (Nokia SR Linux) + 4 Linux hosts ("GPU servers")
+#
+#            spine1 (AS65100)        spine2 (AS65100)
+#             e1-1   e1-2             e1-1   e1-2
+#               |      \_____    ____/  |
+#               |            \  /       |
+#               |             \/        |
+#               |       ______/\______  |
+#               |      /              \ |
+#             e1-49  e1-50          e1-49  e1-50
+#            leaf1 (AS65101)        leaf2 (AS65102)
+#             e1-1   e1-2            e1-1   e1-2
+#              |      |               |      |
+#            host1  host2           host3  host4
+#
+name: evpn-lab
+
+topology:
+  kinds:
+    nokia_srlinux:
+      image: ghcr.io/nokia/srlinux:26.7.2
+      type: ixr-d2l
+    linux:
+      image: ghcr.io/srl-labs/network-multitool:latest
+
+  nodes:
+    spine1:
+      kind: nokia_srlinux
+      startup-config: ../configs/spine1.cfg
+    spine2:
+      kind: nokia_srlinux
+      startup-config: ../configs/spine2.cfg
+    leaf1:
+      kind: nokia_srlinux
+      startup-config: ../configs/leaf1.cfg
+    leaf2:
+      kind: nokia_srlinux
+      startup-config: ../configs/leaf2.cfg
+
+    # Hosts send VLAN 10 tagged frames; the leaf maps VLAN 10 -> VNI 10010.
+    host1:
+      kind: linux
+      exec:
+        - ip link add link eth1 name eth1.10 type vlan id 10
+        - ip addr add 192.168.10.11/24 dev eth1.10
+        - ip link set eth1.10 up
+    host2:
+      kind: linux
+      exec:
+        - ip link add link eth1 name eth1.10 type vlan id 10
+        - ip addr add 192.168.10.12/24 dev eth1.10
+        - ip link set eth1.10 up
+    host3:
+      kind: linux
+      exec:
+        - ip link add link eth1 name eth1.10 type vlan id 10
+        - ip addr add 192.168.10.13/24 dev eth1.10
+        - ip link set eth1.10 up
+    host4:
+      kind: linux
+      exec:
+        - ip link add link eth1 name eth1.10 type vlan id 10
+        - ip addr add 192.168.10.14/24 dev eth1.10
+        - ip link set eth1.10 up
+
+  links:
+    # Fabric links (underlay, /31 point-to-point)
+    - endpoints: ["spine1:e1-1", "leaf1:e1-49"]   # 10.1.0.0/31
+    - endpoints: ["spine1:e1-2", "leaf2:e1-49"]   # 10.1.0.2/31
+    - endpoints: ["spine2:e1-1", "leaf1:e1-50"]   # 10.1.0.4/31
+    - endpoints: ["spine2:e1-2", "leaf2:e1-50"]   # 10.1.0.6/31
+    # Access links (hosts)
+    - endpoints: ["leaf1:e1-1", "host1:eth1"]
+    - endpoints: ["leaf1:e1-2", "host2:eth1"]
+    - endpoints: ["leaf2:e1-1", "host3:eth1"]
+    - endpoints: ["leaf2:e1-2", "host4:eth1"]

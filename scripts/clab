@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Run containerlab inside its official container.
+#
+# Why: with Docker Desktop, containers live in Docker Desktop's own VM, not in
+# this WSL distro. containerlab must create veth pairs between container network
+# namespaces, so it has to run where the containers run. --pid host and
+# --network host put it in Docker Desktop's VM, and the docker socket lets it
+# start the nodes. On a Linux host with native Docker this works the same way.
+set -euo pipefail
+
+CLAB_IMAGE="${CLAB_IMAGE:-ghcr.io/srl-labs/clab:0.83.0}"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+tty_flags=()
+[ -t 0 ] && [ -t 1 ] && tty_flags=(-it)
+
+exec docker run --rm "${tty_flags[@]}" \
+  --privileged \
+  --network host \
+  --pid host \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "${REPO_ROOT}:${REPO_ROOT}" \
+  -w "${REPO_ROOT}" \
+  "${CLAB_IMAGE}" containerlab "$@"
