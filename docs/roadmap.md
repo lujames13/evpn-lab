@@ -10,7 +10,7 @@ only a technical one.
 |---|---|---|---|
 | 1 | [L2 EVPN/VXLAN over eBGP](milestone-1.md) | Can the fabric carry tenant traffic between racks and survive a failed link? | Verification checks, failover behaviour |
 | 2 | [L3 multi-tenancy (VPCs)](milestone-2.md) | Can several customers share one physical fabric with **hard isolation**, even if they use the same IP ranges? | Isolation matrix pass rate, config lines per tenant |
-| 3 | Abstraction & automation (`fabricctl`) | How fast can a new tenant go live, and how much can go wrong when people configure it? | Tenant provisioning time: by hand vs automated; intent lines vs config lines |
+| 3 | [Abstraction & automation (`fabricctl`)](milestone-3.md) | How fast can a new tenant go live, and how much can go wrong when people configure it? | Tenant provisioning time: by hand vs automated; intent lines vs config lines |
 | 4 | AI fabric & north-south services | How does a GPU cluster's backend (east-west) and frontend (north-south, NAT, elastic IPs) fit on the same automation? | Convergence and loss on link failure; GPU-pair reachability |
 | 5 | Solutions-architect package | How would I take this to a customer? | Discovery questionnaire, HLD, PoC plan, ROI one-pager, product feedback |
 

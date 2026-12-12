@@ -1,0 +1,66 @@
+{
+  "measured_at": "2026-12-12 20:20",
+  "runs": 5,
+  "config_cost": {
+    "m2_intent_lines": 39,
+    "m2_switch_lines": 146,
+    "m2_switch_lines_by_leaf": {
+      "leaf1": 51,
+      "leaf2": 95
+    },
+    "initech_intent_lines": 10,
+    "initech_switch_lines": 50,
+    "initech_switch_lines_by_leaf": {
+      "leaf1": 25,
+      "leaf2": 25
+    },
+    "initech_devices_touched": 4,
+    "initech_ids_allocated": 6
+  },
+  "initech_runs": [
+    {
+      "push_s": 3.52,
+      "reachable_s": 12.59,
+      "removal_s": 2.78
+    },
+    {
+      "push_s": 3.21,
+      "reachable_s": 11.21,
+      "removal_s": 2.81
+    },
+    {
+      "push_s": 3.38,
+      "reachable_s": 12.25,
+      "removal_s": 2.72
+    },
+    {
+      "push_s": 3.13,
+      "reachable_s": 12.79,
+      "removal_s": 2.85
+    },
+    {
+      "push_s": 3.36,
+      "reachable_s": 11.97,
+      "removal_s": 2.78
+    }
+  ],
+  "initech_median": {
+    "push_s": 3.36,
+    "reachable_s": 12.25,
+    "removal_s": 2.78
+  },
+  "initech_range": {
+    "push_s": [
+      3.13,
+      3.52
+    ],
+    "reachable_s": [
+      11.21,
+      12.79
+    ],
+    "removal_s": [
+      2.72,
+      2.85
+    ]
+  }
+}
