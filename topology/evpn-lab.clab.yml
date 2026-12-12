@@ -1,5 +1,5 @@
-# EVPN/VXLAN lab - Milestone 1
-# 2 spines + 2 leaves (Nokia SR Linux) + 4 Linux hosts ("GPU servers")
+# EVPN/VXLAN lab - Milestone 2 (L3 multi-tenancy)
+# 2 spines + 2 leaves (Nokia SR Linux) + 5 Linux hosts (4 tenant "GPU servers" + 1 shared-services host)
 #
 #            spine1 (AS65100)        spine2 (AS65100)
 #             e1-1   e1-2             e1-1   e1-2
@@ -10,9 +10,10 @@
 #               |      /              \ |
 #             e1-49  e1-50          e1-49  e1-50
 #            leaf1 (AS65101)        leaf2 (AS65102)
-#             e1-1   e1-2            e1-1   e1-2
-#              |      |               |      |
-#            host1  host2           host3  host4
+#             e1-1   e1-2            e1-1   e1-2   e1-3   e1-4
+#              |      |               |      |      |      |
+#            host1  host2           host3  host4  host5  softgate1
+#            acme   globex          acme   globex shared (acme<->shared peering)
 #
 name: evpn-lab
 
@@ -38,31 +39,64 @@ topology:
       kind: nokia_srlinux
       startup-config: ../configs/leaf2.cfg
 
-    # Hosts send VLAN 10 tagged frames; the leaf maps VLAN 10 -> VNI 10010.
+    # Tenant hosts ("GPU servers"). Each sends tagged frames for its V-Net and routes
+    # 10.0.0.0/8 via the V-Net gateway on its leaf. acme and globex reuse the same subnets.
+    #   host  tenant   V-Net     VLAN  address        gateway
+    #   host1 acme     acme-1    101   10.10.1.11/24  10.10.1.1  (leaf1)
+    #   host2 globex   globex-1  201   10.10.1.21/24  10.10.1.1  (leaf1)
+    #   host3 acme     acme-2    102   10.10.2.11/24  10.10.2.1  (leaf2)
+    #   host4 globex   globex-2  202   10.10.2.21/24  10.10.2.1  (leaf2)
+    #   host5 shared   shared-1  991   10.99.0.10/24  10.99.0.1  (leaf2)
     host1:
       kind: linux
       exec:
-        - ip link add link eth1 name eth1.10 type vlan id 10
-        - ip addr add 192.168.10.11/24 dev eth1.10
-        - ip link set eth1.10 up
+        - ip link add link eth1 name eth1.101 type vlan id 101
+        - ip addr add 10.10.1.11/24 dev eth1.101
+        - ip link set eth1.101 up
+        - ip route add 10.0.0.0/8 via 10.10.1.1
     host2:
       kind: linux
       exec:
-        - ip link add link eth1 name eth1.10 type vlan id 10
-        - ip addr add 192.168.10.12/24 dev eth1.10
-        - ip link set eth1.10 up
+        - ip link add link eth1 name eth1.201 type vlan id 201
+        - ip addr add 10.10.1.21/24 dev eth1.201
+        - ip link set eth1.201 up
+        - ip route add 10.0.0.0/8 via 10.10.1.1
     host3:
       kind: linux
       exec:
-        - ip link add link eth1 name eth1.10 type vlan id 10
-        - ip addr add 192.168.10.13/24 dev eth1.10
-        - ip link set eth1.10 up
+        - ip link add link eth1 name eth1.102 type vlan id 102
+        - ip addr add 10.10.2.11/24 dev eth1.102
+        - ip link set eth1.102 up
+        - ip route add 10.0.0.0/8 via 10.10.2.1
     host4:
       kind: linux
       exec:
-        - ip link add link eth1 name eth1.10 type vlan id 10
-        - ip addr add 192.168.10.14/24 dev eth1.10
-        - ip link set eth1.10 up
+        - ip link add link eth1 name eth1.202 type vlan id 202
+        - ip addr add 10.10.2.21/24 dev eth1.202
+        - ip link set eth1.202 up
+        - ip route add 10.0.0.0/8 via 10.10.2.1
+    host5:
+      kind: linux
+      exec:
+        - ip link add link eth1 name eth1.991 type vlan id 991
+        - ip addr add 10.99.0.10/24 dev eth1.991
+        - ip link set eth1.991 up
+        - ip route add 10.0.0.0/8 via 10.99.0.1
+
+    # softgate1: Linux gateway between VPCs (and, in milestone 4, NAT / elastic IPs).
+    # One VLAN per VPC on its uplink; it routes acme <-> shared and nothing else.
+    softgate1:
+      kind: linux
+      exec:
+        - sysctl -w net.ipv4.ip_forward=1
+        - ip link add link eth1 name eth1.1001 type vlan id 1001
+        - ip addr add 10.255.1.1/31 dev eth1.1001
+        - ip link set eth1.1001 up
+        - ip link add link eth1 name eth1.1099 type vlan id 1099
+        - ip addr add 10.255.99.1/31 dev eth1.1099
+        - ip link set eth1.1099 up
+        - ip route add 10.10.0.0/16 via 10.255.1.0
+        - ip route add 10.99.0.0/24 via 10.255.99.0
 
   links:
     # Fabric links (underlay, /31 point-to-point)
@@ -75,3 +109,5 @@ topology:
     - endpoints: ["leaf1:e1-2", "host2:eth1"]
     - endpoints: ["leaf2:e1-1", "host3:eth1"]
     - endpoints: ["leaf2:e1-2", "host4:eth1"]
+    - endpoints: ["leaf2:e1-3", "host5:eth1"]
+    - endpoints: ["leaf2:e1-4", "softgate1:eth1"]

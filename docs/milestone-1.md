@@ -1,5 +1,8 @@
 # Milestone 1 — L2 EVPN/VXLAN over an eBGP fabric
 
+> **Following along?** From milestone 2 on, the configs on `main` carry tenants instead of
+> the VLAN 10 segment. Run `git checkout m1` to get the exact lab this walkthrough uses.
+
 **Goal:** Build a 2-spine / 2-leaf data center fabric and stretch one Layer-2 segment
 (VLAN 10 ↔ VNI 10010) across both leaves, so hosts on different racks talk as if they
 were plugged into the same switch.
