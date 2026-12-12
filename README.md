@@ -52,7 +52,7 @@ needs to be installed on the host besides Docker.
 | 2 | [L3 multi-tenancy (VPCs)](docs/milestone-2.md): VRF + L3VNI per tenant, EVPN Type-5, overlapping IPs, VPC peering via a Linux gateway, isolation matrix | ✅ |
 | 3 | [Abstraction & automation (`fabricctl`)](docs/milestone-3.md): tenant YAML intent → validation + ID allocation → generated config (146/146 lines identical to the hand-built M2) → one gNMI transaction per leaf → intent-derived verification; hitless for existing tenants (0 of 16,800 probe packets lost) | ✅ |
 | 4 | [AI fabric](docs/milestone-4.md): rail-optimized GPU backend from 5-line server-cluster templates, SoftGate SNAT / elastic IPs for overlapping tenants (VRF + conntrack zone per VPC), link-failure convergence measured per RFC 6412 (carrier, silent and drain x BFD and BGP timers), NAT behaviour per RFC 4787 | ✅ |
-| 5 | **Solutions-architect package**: discovery questionnaire, HLD, PoC plan, ROI one-pager, product feedback | planned |
+| 5 | [Solutions-architect package](docs/milestone-5.md) for a fictional Singapore neocloud: discovery by stakeholder, HLD with indicative sizing and alternatives, 4-week PoC with 10 numeric success criteria, ROI as a break-even (no invented prices), 6 product-feedback items backed by lab measurements | ✅ |
 
 See the [roadmap](docs/roadmap.md) for the business question behind each milestone.
 `git checkout m1` (or `m2`, ...) gives the exact state at the end of that milestone.
