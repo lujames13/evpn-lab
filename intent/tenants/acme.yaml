@@ -11,3 +11,8 @@ vpcs:
         subnet: 10.10.2.0/24
         vlan: 102
         servers: {host3: 10.10.2.11}
+    internet:
+      gateway: softgate1
+      snat: true                 # every acme server can reach the internet
+      elastic_ips:
+        - {name: acme-web, server: host1}

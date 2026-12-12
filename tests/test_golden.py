@@ -23,11 +23,21 @@ def handwritten_tenant_lines(leaf: str) -> Counter:
     return Counter(l for l in text.splitlines() if l.startswith("set "))
 
 
+def m2_tenants():
+    """intent/tenants as of milestone 2: milestone 4 added internet access to acme and
+    globex and the GPU clusters; without them the rendering must not change."""
+    t = load_tenants([ROOT / "intent/tenants"])
+    for v in t.vpcs:
+        v.internet = None
+    t.clusters = []
+    return t
+
+
 @pytest.fixture(scope="module")
 def rendered():
     inv = load_inventory(ROOT / "intent/inventory.yaml")
     # empty lock: the M2 tenants pin their IDs, so the result can't depend on lock history
-    fab, _ = resolve(inv, load_tenants([ROOT / "intent/tenants"]), {k: dict(v) for k, v in EMPTY_LOCK.items()})
+    fab, _ = resolve(inv, m2_tenants(), {k: dict(v) for k, v in EMPTY_LOCK.items()})
     return fab, render_all(fab)
 
 
@@ -41,8 +51,8 @@ def test_matches_handwritten_m2(rendered, leaf, lines):
 
 
 def test_softgate_matches_m2_topology(rendered):
-    """The M2 topology configured softgate1 with these commands; fabricctl must produce
-    the same addresses and routes."""
+    """The M2 topology configured softgate1 with these addresses and routes; fabricctl
+    must produce the same ones (since milestone 4 each VPC's routes live in its own VRF)."""
     fab, _ = rendered
     s = gateway_scripts(fab)["softgate1"]
     for frag in ["vlan id 1001", "ip addr add 10.255.1.1/31 dev eth1.1001",

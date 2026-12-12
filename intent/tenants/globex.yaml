@@ -12,3 +12,6 @@ vpcs:
         subnet: 10.10.2.0/24
         vlan: 202
         servers: {host4: 10.10.2.21}
+    internet:                    # same private addresses as acme, different public one
+      gateway: softgate1
+      snat: true

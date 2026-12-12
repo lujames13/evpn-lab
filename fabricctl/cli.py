@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import device
 from .model import Fabric, IntentError, load_inventory, load_tenants
-from .render import gateway_scripts, owned_paths, render_all, server_scripts
+from .render import fabric_ports, gateway_scripts, owned_paths, render_all, server_scripts
 from .resolve import load_lock, resolve, save_lock
 from .verify import run_verify
 
@@ -37,9 +37,7 @@ def _load(args) -> tuple[Fabric, dict]:
 def _owned_live(fab: Fabric, leaf: str, running: list[str], desired: list[str]) -> list[str]:
     """Running lines fabricctl owns. A port's admin-state belongs to the cabling, so it
     only counts on ports the intent uses."""
-    inv = fab.inventory
-    ports = {s.port for s in inv.servers.values() if s.leaf == leaf}
-    ports |= {g.port for g in inv.gateways.values() if g.leaf == leaf}
+    ports = fabric_ports(fab, leaf)
     prefixes = OWNED_PREFIXES + tuple(f"set / interface {p} " for p in ports)
     want = set(desired)
     return [l for l in running if l.startswith(prefixes)
@@ -50,11 +48,15 @@ def cmd_validate(args) -> int:
     fab, _ = _load(args)
     print(f"{GREEN}intent OK{RESET}: {len(fab.vpcs)} VPCs, {sum(len(v.vnets) for v in fab.vpcs)} V-Nets")
     for v in fab.vpcs:
-        peer = f"  peers: {', '.join(v.peers)} via {v.transit.gateway}" if v.transit else ""
-        print(f"  vpc-{v.name:<10} L3VNI {v.l3vni}  RT {v.rt}  leaves {','.join(v.leaves)}{peer}")
+        peer = f"  peers: {', '.join(v.peers)} via {v.transit.gateway}" if v.peers else ""
+        kind = f"  GPU cluster ({v.label})" if v.cluster else ""
+        print(f"  vpc-{v.name:<10} L3VNI {v.l3vni}  RT {v.rt}  leaves {','.join(v.leaves)}{peer}{kind}")
         for vn in v.vnets:
-            print(f"    {vn.name:<12} {str(vn.subnet):<16} VLAN {vn.vlan:<4} {vn.leaf}  "
-                  + ", ".join(f"{a.server}={a.ip}" for a in vn.attachments))
+            print(f"    {vn.name:<15} {str(vn.subnet):<16} VLAN {vn.vlan:<4} {vn.leaf}  "
+                  + ", ".join(f"{a.label}={a.ip}" for a in vn.attachments))
+        if v.internet:
+            print(f"    internet via {v.transit.gateway}: SNAT {v.snat or '-'}"
+                  + "".join(f", elastic IP {e.name} {e.public} -> {e.server} {e.private}" for e in v.eips))
     return 0
 
 

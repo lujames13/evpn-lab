@@ -8,7 +8,11 @@ fabric:
   vlan_pool: [100, 999]      # V-Net VLANs, unique across the fabric
   transit_vlan_base: 1000    # peering transit VLAN = base + (L3VNI - 50000)
   transit_supernet: 10.255.0.0/16
-  host_route: 10.0.0.0/8     # route servers install towards their V-Net gateway
+  host_routes:               # what single-NIC servers route towards their V-Net gateway
+    - 10.0.0.0/8             #   tenant address space
+    - 198.51.100.0/24        #   the internet stand-in (RFC 5737 test range)
+    - 203.0.113.0/24         #   elastic IPs, so a server can reach another tenant's EIP
+  public_pool: 203.0.113.0/24  # elastic IPs and per-VPC SNAT addresses (RFC 5737 test range)
 
 leaves:
   leaf1:
@@ -17,6 +21,14 @@ leaves:
   leaf2:
     gnmi: localhost:57402
     jsonrpc: localhost:8402
+  rail1:                     # GPU backend: rail leaves, one per GPU NIC position
+    gnmi: localhost:57403
+    jsonrpc: localhost:8403
+    role: rail
+  rail2:
+    gnmi: localhost:57404
+    jsonrpc: localhost:8404
+    role: rail
 
 # Tenant-facing servers ("GPU servers"), one access port each. A server belongs to no
 # tenant until a V-Net in intent/tenants/ claims it.
@@ -28,7 +40,23 @@ servers:
   host4: {leaf: leaf2, port: ethernet-1/2}
   host5: {leaf: leaf2, port: ethernet-1/3}
   host7: {leaf: leaf2, port: ethernet-1/5}
+  # GPU servers: backend NICs only, NIC i cabled to rail leaf i (rail-optimized).
+  gpu1: {nics: {eth1: {leaf: rail1, port: ethernet-1/1}, eth2: {leaf: rail2, port: ethernet-1/1}}}
+  gpu2: {nics: {eth1: {leaf: rail1, port: ethernet-1/2}, eth2: {leaf: rail2, port: ethernet-1/2}}}
+  gpu3: {nics: {eth1: {leaf: rail1, port: ethernet-1/3}, eth2: {leaf: rail2, port: ethernet-1/3}}}
+  gpu4: {nics: {eth1: {leaf: rail1, port: ethernet-1/4}, eth2: {leaf: rail2, port: ethernet-1/4}}}
 
-# Linux gateways between VPCs (SoftGate-style). One VLAN per attached VPC.
+# Linux gateways (SoftGate-style): VPC peering, SNAT and elastic IPs. One VLAN and one
+# Linux VRF per attached VPC; the uplink is the internet side.
 gateways:
-  softgate1: {kind: softgate, leaf: leaf2, port: ethernet-1/4}
+  softgate1:
+    kind: softgate
+    leaf: leaf2
+    port: ethernet-1/4
+    uplink: {dev: eth2, address: 198.51.100.1/24, next_hop: 198.51.100.2, test_node: internet}
+
+# Server cluster templates: a kind of GPU server, and which NIC goes to which rail.
+templates:
+  gpu-2rail:
+    description: GPU server with 2 backend NICs, one per rail
+    rails: [eth1, eth2]

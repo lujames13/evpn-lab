@@ -97,9 +97,10 @@ def docker_exec(node: str, script: str, timeout: int = 30) -> subprocess.Complet
     )
 
 
-def ping(node: str, ip: str) -> bool:
+def ping(node: str, ip: str, src: str | None = None) -> bool:
+    """One ping. src binds the source address (multi-NIC servers route by source)."""
     r = subprocess.run(
-        ["docker", "exec", f"{LAB}-{node}", "ping", "-c1", "-W1", str(ip)],
+        ["docker", "exec", f"{LAB}-{node}", "ping", "-c1", "-W1", *(["-I", str(src)] if src else []), str(ip)],
         capture_output=True, timeout=15,
     )
     return r.returncode == 0

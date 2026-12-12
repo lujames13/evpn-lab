@@ -1,0 +1,15 @@
+# GPU clusters (backend, east-west). Each one becomes a VPC with one V-Net per rail;
+# rail subnets, host addresses and IDs are derived. The two clusters use different
+# ranges only so that the ping matrix in verify can tell them apart: overlapping
+# tenant addresses are shown on the frontend (acme and globex).
+clusters:
+  - name: train-a
+    tenant: acme
+    template: gpu-2rail
+    cidr: 172.16.0.0/16
+    servers: [gpu1, gpu2]
+  - name: train-b
+    tenant: globex
+    template: gpu-2rail
+    cidr: 172.17.0.0/16
+    servers: [gpu3, gpu4]

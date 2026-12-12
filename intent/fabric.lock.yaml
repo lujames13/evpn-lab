@@ -1,10 +1,13 @@
-# Written by fabricctl apply. IDs allocated to VPCs (L3VNI) and V-Nets (VLAN).
-# Entries are kept after a tenant is deleted, so an ID is never reused.
+# Written by fabricctl apply. Allocated IDs: L3VNI per VPC, VLAN per V-Net, host
+# number per GPU-cluster server, public-pool offset per SNAT address and elastic IP.
+# Entries are kept after a tenant is deleted, so an ID or address is never reused.
 l3vni:
   acme: 50001
   globex: 50002
   initech: 50003
   shared: 50099
+  train-a: 50004
+  train-b: 50005
 vlan:
   acme-1: 101
   acme-2: 102
@@ -13,3 +16,16 @@ vlan:
   initech-1: 100
   initech-2: 103
   shared-1: 991
+  train-a-rail1: 104
+  train-a-rail2: 105
+  train-b-rail1: 106
+  train-b-rail2: 107
+host:
+  train-a/gpu1: 11
+  train-a/gpu2: 12
+  train-b/gpu3: 11
+  train-b/gpu4: 12
+public:
+  eip:acme-web: 11
+  snat:acme: 10
+  snat:globex: 12

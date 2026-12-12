@@ -8,7 +8,7 @@ set / tunnel-interface vxlan1 vxlan-interface {{ vpc.l3vni }} egress source-ip u
 {%- endfor %}
 {%- for vn in vnets %}
 {%- for att in vn.attachments %}
-set / interface {{ att.port }} description "to {{ att.server }} ({{ labels[vn.vpc] }})"
+set / interface {{ att.port }} description "to {{ att.label }} ({{ labels[vn.vpc] }})"
 set / interface {{ att.port }} admin-state enable
 set / interface {{ att.port }} vlan-tagging true
 set / interface {{ att.port }} subinterface {{ vn.vlan }} type bridged

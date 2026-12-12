@@ -1,8 +1,10 @@
 """Intent schema (what people write) and the resolved fabric model (what gets rendered).
 
 Two kinds of input:
-  - inventory.yaml: leaves, servers and gateways, i.e. what is cabled where.
-  - tenants/*.yaml: VPCs, V-Nets and peerings, i.e. what customers asked for.
+  - inventory.yaml: leaves, servers, gateways and server-cluster templates, i.e. what is
+    cabled where and what kinds of servers exist.
+  - tenants/*.yaml: VPCs, V-Nets, peerings, internet access (SNAT, elastic IPs) and GPU
+    server clusters, i.e. what customers asked for.
 
 People never write route targets, RDs, VXLAN interfaces, IRB indices, mac-vrf names or
 transit addresses. Those are derived (see resolve()), so they can't be mistyped.
@@ -17,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 NAME = r"^[a-z][a-z0-9-]{0,30}$"
 
@@ -36,23 +38,57 @@ class FabricSettings(Strict):
     vlan_pool: tuple[int, int]
     transit_vlan_base: int = 1000
     transit_supernet: ipaddress.IPv4Network
-    host_route: ipaddress.IPv4Network
+    host_routes: list[ipaddress.IPv4Network]
+    public_pool: ipaddress.IPv4Network | None = None  # elastic IPs and per-VPC SNAT addresses
 
 
 class Leaf(Strict):
     gnmi: str
     jsonrpc: str
+    role: str = "frontend"  # frontend | rail
+
+
+class Nic(Strict):
+    leaf: str
+    port: str
 
 
 class Server(Strict):
-    leaf: str
-    port: str
+    """A server with one tenant-facing NIC (leaf + port, Linux name eth1) or several
+    (nics: {eth1: {leaf, port}, eth2: ...}), e.g. a GPU server with one NIC per rail."""
+
+    leaf: str | None = None
+    port: str | None = None
+    nics: dict[str, Nic] = {}
+
+    @model_validator(mode="after")
+    def _one_form(self):
+        if bool(self.leaf and self.port) == bool(self.nics):
+            raise ValueError("give either leaf + port, or nics")
+        if not self.nics:
+            self.nics = {"eth1": Nic(leaf=self.leaf, port=self.port)}
+        return self
+
+
+class Uplink(Strict):
+    dev: str
+    address: ipaddress.IPv4Interface
+    next_hop: ipaddress.IPv4Address
+    test_node: str | None = None  # lab container on the far side, used by verify
 
 
 class Gateway(Strict):
     kind: str
     leaf: str
     port: str
+    uplink: Uplink | None = None  # internet side, needed for SNAT and elastic IPs
+
+
+class ClusterTemplate(Strict):
+    """A kind of GPU server: which NIC is cabled to which rail (rail i = rails[i-1])."""
+
+    description: str | None = None
+    rails: list[str] = Field(min_length=1)
 
 
 class Inventory(Strict):
@@ -60,6 +96,7 @@ class Inventory(Strict):
     leaves: dict[str, Leaf]
     servers: dict[str, Server]
     gateways: dict[str, Gateway] = {}
+    templates: dict[str, ClusterTemplate] = {}
 
 
 # --------------------------------------------------------------------------- tenant intent
@@ -72,12 +109,27 @@ class VNet(Strict):
     servers: dict[str, ipaddress.IPv4Address] = {}
 
 
+class ElasticIp(Strict):
+    """A public address that belongs to the VPC, not to a server: moving it to another
+    server keeps the address (it is allocated once and kept in fabric.lock.yaml)."""
+
+    name: str = Field(pattern=NAME)
+    server: str
+
+
+class Internet(Strict):
+    gateway: str
+    snat: bool = True  # outbound for every server, behind one public address per VPC
+    elastic_ips: list[ElasticIp] = []
+
+
 class Vpc(Strict):
     name: str = Field(pattern=NAME)
     description: str | None = None
     cidr: ipaddress.IPv4Network
     l3vni: int | None = None
     vnets: list[VNet] = Field(min_length=1)
+    internet: Internet | None = None
 
 
 class Peering(Strict):
@@ -85,9 +137,23 @@ class Peering(Strict):
     gateway: str
 
 
+class Cluster(Strict):
+    """A GPU server cluster (backend network). Expands to one VPC with one V-Net per rail;
+    NIC i of every server joins the rail-i V-Net. Addresses are derived: rail i gets the
+    i-th /24 of cidr, each server a host number kept in fabric.lock.yaml."""
+
+    name: str = Field(pattern=NAME)
+    tenant: str
+    template: str
+    cidr: ipaddress.IPv4Network
+    servers: list[str] = Field(min_length=1)
+    l3vni: int | None = None
+
+
 class Tenants(Strict):
     vpcs: list[Vpc] = []
     peerings: list[Peering] = []
+    clusters: list[Cluster] = []
 
 
 class IntentError(Exception):
@@ -125,6 +191,7 @@ def load_tenants(paths: list[Path]) -> Tenants:
         t = _parse(Tenants, _load_yaml(f), str(f))
         merged.vpcs += t.vpcs
         merged.peerings += t.peerings
+        merged.clusters += t.clusters
     return merged
 
 
@@ -134,8 +201,14 @@ def load_tenants(paths: list[Path]) -> Tenants:
 @dataclass
 class Attachment:
     server: str
-    port: str
+    nic: str  # Linux interface on the server (eth1, eth2, ...)
+    port: str  # leaf port it is cabled to
     ip: ipaddress.IPv4Address
+    multi_nic: bool = False
+
+    @property
+    def label(self) -> str:
+        return f"{self.server}/{self.nic}" if self.multi_nic else self.server
 
 
 @dataclass
@@ -168,6 +241,14 @@ class Transit:
 
 
 @dataclass
+class REip:
+    name: str
+    public: ipaddress.IPv4Address
+    server: str
+    private: ipaddress.IPv4Address
+
+
+@dataclass
 class RVpc:
     name: str
     label: str
@@ -177,6 +258,14 @@ class RVpc:
     vnets: list[RVNet]
     peers: list[str] = field(default_factory=list)
     transit: Transit | None = None
+    cluster: str | None = None  # set when the VPC is a GPU cluster backend
+    snat: ipaddress.IPv4Address | None = None  # public address for outbound SNAT
+    eips: list[REip] = field(default_factory=list)
+    uplink: Uplink | None = None  # the gateway's internet side, if this VPC uses it
+
+    @property
+    def internet(self) -> bool:
+        return self.snat is not None or bool(self.eips)
 
     @property
     def ip_vrf(self) -> str:

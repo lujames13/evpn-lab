@@ -3,10 +3,15 @@
 1. VPC route tables (gNMI state): on every leaf, each VPC holds exactly the prefixes it
    should (its V-Nets, its peering routes, its transit link), learned the right way, and
    nothing else. A VPC is not instantiated on leaves where it has no ports.
-2. Reachability matrix (ping from every server to every other server): same VPC or a
-   peered VPC must reach, anything else must not. Allowed paths retry until the fabric
-   converges; denied paths are tested once, after every allowed path works, so a slow
-   fabric can't fake a pass.
+2. Reachability matrix (ping from every server NIC to every other server NIC): same
+   VPC or a peered VPC must reach, anything else must not. GPU NICs are separate
+   endpoints, so backend isolation (from the frontend and between clusters) and
+   cross-rail paths are covered. Allowed paths retry until the fabric converges; denied
+   paths are tested once, after every allowed path works, so a slow fabric can't fake a
+   pass.
+3. North-south: servers in a VPC with internet access reach the outside, the others
+   don't; every elastic IP answers from outside; a SNAT address doesn't (no unsolicited
+   inbound).
 """
 
 from __future__ import annotations
@@ -101,48 +106,55 @@ def run_verify(fab: Fabric, wait: int = 180, only_vpc: str | None = None) -> int
 
     print("== Reachability matrix (allow = same VPC or peered VPC)")
     servers = fab.servers()
-    pairs = [(s, d) for s in servers for d in servers if s[0] != d[0]]
+    pairs = [(s, d) for s in servers for d in servers if s[0] != d[0]]  # NICs of one server: skipped
     if only_vpc:
         pairs = [(s, d) for s, d in pairs if only_vpc in (s[1].name, d[1].name)]
     allow = [(s, d) for s, d in pairs if fab.allowed(s[1].name, d[1].name)]
     deny = [(s, d) for s, d in pairs if not fab.allowed(s[1].name, d[1].name)]
 
     def label(x):
-        return f"{x[0]}({x[1].name})"
+        return f"{x[3].label}({x[1].name})"
 
     def until_reach(pair):
         s, d = pair
-        while not device.ping(s[0], d[3].ip):
+        while not device.ping(s[0], d[3].ip, s[3].ip):
             if time.monotonic() >= deadline:
                 return pair, False
             time.sleep(1)
         return pair, True
 
     reached_map: dict[tuple[str, str], bool] = {}
+
+    def key(x):
+        return x[3].label
     with ThreadPoolExecutor(max_workers=16) as ex:
         for (s, d), good in ex.map(until_reach, allow):
-            reached_map[(s[0], d[0])] = good
+            reached_map[(key(s), key(d))] = good
             desc = f"allow  {label(s):<18} -> {label(d):<18} {d[3].ip}"
             c.ok(desc) if good else c.bad(desc, "no reply")
-        for (s, d), reached in ex.map(lambda p: (p, device.ping(p[0][0], p[1][3].ip)), deny):
-            reached_map[(s[0], d[0])] = reached
+        for (s, d), reached in ex.map(lambda p: (p, device.ping(p[0][0], p[1][3].ip, p[0][3].ip)), deny):
+            reached_map[(key(s), key(d))] = reached
             desc = f"deny   {label(s):<18} -> {label(d):<18} {d[3].ip}"
             c.bad(desc, "LEAK: got a reply") if reached else c.ok(desc)
 
     if not only_vpc:
+        w = 22
         names = [label(x) for x in servers]
-        print(f"\n  {'src \\ dst':<18}" + "".join(f"{n:<18}" for n in names))
+        print(f"\n  {'src \\ dst':<{w}}" + "".join(f"{n:<{w}}" for n in names))
         for s in servers:
-            row = f"  {label(s):<18}"
+            row = f"  {label(s):<{w}}"
             for d in servers:
                 if s[0] == d[0]:
-                    row += f"{'-':<18}"
-                elif reached_map[(s[0], d[0])]:
-                    row += f"{GREEN}{'reach':<18}{RESET}"
+                    row += f"{'-':<{w}}"
+                elif reached_map[(key(s), key(d))]:
+                    row += f"{GREEN}{'reach':<{w}}{RESET}"
                 else:
-                    row += f"{DIM}{'isolated':<18}{RESET}"
+                    row += f"{DIM}{'isolated':<{w}}{RESET}"
             print(row)
         print(f"  ({len(allow)} allowed paths, {len(deny)} denied paths; cells show what the pings saw)")
+
+    if not only_vpc or any(v.internet for v in fab.vpcs if v.name == only_vpc):
+        north_south(fab, c, deadline, only_vpc)
 
     print()
     if c.fails:
@@ -150,3 +162,32 @@ def run_verify(fab: Fabric, wait: int = 180, only_vpc: str | None = None) -> int
         return 1
     print(f"{GREEN}ALL {c.passes} TENANT CHECKS PASSED{RESET}")
     return 0
+
+
+def north_south(fab: Fabric, c: Checker, deadline: float, only_vpc: str | None) -> None:
+    print("== North-south (SNAT, elastic IPs) through the gateways")
+    for gw_name, gw in fab.inventory.gateways.items():
+        u = gw.uplink
+        if not (u and u.test_node):
+            continue
+        outside = str(u.next_hop)
+        for srv, vpc, _vn, att in fab.servers():
+            if only_vpc and vpc.name != only_vpc:
+                continue
+            if vpc.transit and vpc.transit.gateway == gw_name and vpc.internet:
+                c.retry(f"allow  {att.label}({vpc.name}) -> internet {outside}",
+                        lambda s=srv, a=att: (device.ping(s, outside, a.ip), "no reply"), deadline)
+            elif not vpc.internet:
+                reached = device.ping(srv, outside, att.ip)
+                desc = f"deny   {att.label}({vpc.name}) -> internet {outside} (no internet access)"
+                c.bad(desc, "LEAK: got a reply") if reached else c.ok(desc)
+        for vpc in fab.vpcs:
+            if (only_vpc and vpc.name != only_vpc) or not (vpc.transit and vpc.transit.gateway == gw_name):
+                continue
+            for e in vpc.eips:
+                c.retry(f"allow  internet -> elastic IP {e.public} ({e.name} -> {e.server})",
+                        lambda e=e: (device.ping(u.test_node, e.public), "no reply"), deadline)
+            if vpc.snat:
+                reached = device.ping(u.test_node, vpc.snat)
+                desc = f"deny   internet -> {vpc.snat} (SNAT address of {vpc.name}: no inbound mapping)"
+                c.bad(desc, "got a reply") if reached else c.ok(desc)
