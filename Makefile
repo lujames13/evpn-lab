@@ -2,7 +2,7 @@ TOPO := topology/evpn-lab.clab.yml
 CLAB := ./scripts/clab
 NODE ?= leaf1
 
-.PHONY: help image deploy destroy redeploy inspect verify cli sh plan apply apply-when-ready test test-lab metrics
+.PHONY: help image deploy destroy redeploy inspect verify cli sh plan apply apply-when-ready test test-lab metrics metrics-m3 metrics-m4 metrics-quick
 
 help: ## Show available targets
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -44,8 +44,16 @@ test: ## Unit + golden tests (no lab needed)
 test-lab: ## End-to-end test against the running lab (adds and removes a tenant)
 	uv run pytest -m lab
 
-metrics: ## Measure the figures quoted in the docs (config cost, provisioning time, hitless change; N=20)
+metrics: metrics-m3 metrics-m4 ## Measure every figure quoted in the docs (N=20; about 3.5 h)
+
+metrics-m3: ## Milestone 3 figures: config cost, provisioning time, hitless change -> metrics/m3.json
 	uv run python scripts/metrics.py $(or $(N),20)
+
+metrics-m4: ## Milestone 4 figures (about 3 h): convergence, ECMP, NAT, cluster cost -> metrics/m4.json
+	uv run python scripts/metrics_m4.py $(or $(N),20)
+
+metrics-quick: ## Milestone 4 figures with N=3 (development; numbers not for quoting)
+	uv run python scripts/metrics_m4.py 3
 
 cli: ## Open the SR Linux CLI on a node: make cli NODE=spine1
 	docker exec -it clab-evpn-lab-$(NODE) sr_cli
