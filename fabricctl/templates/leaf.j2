@@ -1,0 +1,65 @@
+{#- Tenant layer of one SR Linux leaf. Output is SR Linux flat CLI ("set / ..."), the
+    same format as the hand-written milestone 2 configs, so the two can be compared line
+    by line. The underlay is not rendered here. -#}
+{%- for vpc in vpcs %}
+set / tunnel-interface vxlan1 vxlan-interface {{ vpc.l3vni }} type routed
+set / tunnel-interface vxlan1 vxlan-interface {{ vpc.l3vni }} ingress vni {{ vpc.l3vni }}
+set / tunnel-interface vxlan1 vxlan-interface {{ vpc.l3vni }} egress source-ip use-system-ipv4-address
+{%- endfor %}
+{%- for vn in vnets %}
+{%- for att in vn.attachments %}
+set / interface {{ att.port }} description "to {{ att.server }} ({{ labels[vn.vpc] }})"
+set / interface {{ att.port }} admin-state enable
+set / interface {{ att.port }} vlan-tagging true
+set / interface {{ att.port }} subinterface {{ vn.vlan }} type bridged
+set / interface {{ att.port }} subinterface {{ vn.vlan }} vlan encap single-tagged vlan-id {{ vn.vlan }}
+{%- endfor %}
+{%- endfor %}
+{%- if vnets %}
+set / interface irb0 admin-state enable
+{%- endif %}
+{%- for vn in vnets %}
+set / interface irb0 subinterface {{ vn.vlan }} description "{{ vn.name }} gateway"
+set / interface irb0 subinterface {{ vn.vlan }} ipv4 admin-state enable
+set / interface irb0 subinterface {{ vn.vlan }} ipv4 address {{ vn.gateway }}/{{ vn.subnet.prefixlen }}
+{%- endfor %}
+{%- for vn in vnets %}
+set / network-instance {{ vn.mac_vrf }} type mac-vrf
+set / network-instance {{ vn.mac_vrf }} admin-state enable
+{%- for att in vn.attachments %}
+set / network-instance {{ vn.mac_vrf }} interface {{ att.port }}.{{ vn.vlan }}
+{%- endfor %}
+set / network-instance {{ vn.mac_vrf }} interface irb0.{{ vn.vlan }}
+{%- endfor %}
+{%- for vpc in vpcs %}
+set / network-instance {{ vpc.ip_vrf }} type ip-vrf
+set / network-instance {{ vpc.ip_vrf }} admin-state enable
+{%- for vn in vnets if vn.vpc == vpc.name %}
+set / network-instance {{ vpc.ip_vrf }} interface irb0.{{ vn.vlan }}
+{%- endfor %}
+set / network-instance {{ vpc.ip_vrf }} vxlan-interface vxlan1.{{ vpc.l3vni }}
+set / network-instance {{ vpc.ip_vrf }} protocols bgp-evpn bgp-instance 1 admin-state enable
+set / network-instance {{ vpc.ip_vrf }} protocols bgp-evpn bgp-instance 1 vxlan-interface vxlan1.{{ vpc.l3vni }}
+set / network-instance {{ vpc.ip_vrf }} protocols bgp-evpn bgp-instance 1 evi {{ vpc.l3vni }}
+set / network-instance {{ vpc.ip_vrf }} protocols bgp-evpn bgp-instance 1 ecmp {{ ecmp }}
+set / network-instance {{ vpc.ip_vrf }} protocols bgp-vpn bgp-instance 1 route-target export-rt {{ vpc.rt }}
+set / network-instance {{ vpc.ip_vrf }} protocols bgp-vpn bgp-instance 1 route-target import-rt {{ vpc.rt }}
+{%- endfor %}
+{%- for port, gw in gateway_ports.items() %}
+set / interface {{ port }} description "to {{ gw }} (VPC peering gateway)"
+set / interface {{ port }} admin-state enable
+set / interface {{ port }} vlan-tagging true
+{%- endfor %}
+{%- for vpc in vpcs if vpc.transit and vpc.transit.leaf == leaf %}
+{%- set t = vpc.transit %}
+set / interface {{ t.port }} subinterface {{ t.vlan }} type routed
+set / interface {{ t.port }} subinterface {{ t.vlan }} vlan encap single-tagged vlan-id {{ t.vlan }}
+set / interface {{ t.port }} subinterface {{ t.vlan }} ipv4 admin-state enable
+set / interface {{ t.port }} subinterface {{ t.vlan }} ipv4 address {{ t.leaf_ip }}/31
+set / network-instance {{ vpc.ip_vrf }} interface {{ t.port }}.{{ t.vlan }}
+set / network-instance {{ vpc.ip_vrf }} next-hop-groups group to-{{ t.kind }} nexthop 1 ip-address {{ t.gateway_ip }}
+set / network-instance {{ vpc.ip_vrf }} static-routes admin-state enable
+{%- for r in t.routes %}
+set / network-instance {{ vpc.ip_vrf }} static-routes route {{ r }} next-hop-group to-{{ t.kind }}
+{%- endfor %}
+{%- endfor %}
