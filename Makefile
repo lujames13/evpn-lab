@@ -2,21 +2,24 @@ TOPO := topology/evpn-lab.clab.yml
 CLAB := ./scripts/clab
 NODE ?= leaf1
 
-.PHONY: help deploy destroy redeploy inspect verify cli sh plan apply apply-when-ready test test-lab metrics
+.PHONY: help image deploy destroy redeploy inspect verify cli sh plan apply apply-when-ready test test-lab metrics
 
 help: ## Show available targets
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
 
 FABRICCTL := uv run --quiet fabricctl
 
-deploy: ## Start the lab, then push the tenants from intent/ (fabricctl apply)
+image: ## Build the softgate image (Linux + nftables + conntrack), once
+	docker build -q -t evpn-lab/softgate:1 images/softgate
+
+deploy: image ## Start the lab, then push the tenants from intent/ (fabricctl apply)
 	$(CLAB) deploy -t $(TOPO)
 	@$(MAKE) --no-print-directory apply-when-ready
 
 destroy: ## Stop the lab and remove its containers
 	$(CLAB) destroy -t $(TOPO) --cleanup
 
-redeploy: ## Destroy and deploy again from the startup configs, then push the tenants
+redeploy: image ## Destroy and deploy again from the startup configs, then push the tenants
 	$(CLAB) deploy -t $(TOPO) --reconfigure
 	@$(MAKE) --no-print-directory apply-when-ready
 

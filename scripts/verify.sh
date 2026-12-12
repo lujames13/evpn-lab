@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Verify the multi-tenant EVPN/VXLAN fabric, layer by layer, bottom up:
 #   0. Configs    - startup configs are safe to load (no quote characters in comments)
-#   1. Underlay   - eBGP sessions up, every loopback reachable, ECMP across both spines
+#   1. Underlay   - eBGP sessions up, BFD up on every fabric link, every loopback
+#                   reachable, ECMP across both spines
 #   2. Overlay    - iBGP EVPN sessions up to both route reflectors
-#   3. Tenants    - fabricctl verify: per-VPC route tables and the allow/deny reachability
-#                   matrix, both derived from intent/ (so a new tenant is checked automatically)
+#   3. Tenants    - fabricctl verify: per-VPC route tables, the allow/deny reachability
+#                   matrix (frontend servers and every GPU NIC) and north-south (SNAT,
+#                   elastic IPs), all derived from intent/ (a new tenant is checked automatically)
 #
 # A freshly deployed fabric needs ~1-2 minutes to converge, so "should work" checks
 # retry until WAIT_SECS (default 180) has passed. "Should fail" checks run once, after
@@ -14,9 +16,10 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." && LAB=clab-evpn-lab
 WAIT_SECS="${WAIT_SECS:-180}"
 SPINES=(spine1 spine2)
-LEAVES=(leaf1 leaf2)
-declare -A LOOPBACK=([spine1]=10.0.0.1 [spine2]=10.0.0.2 [leaf1]=10.0.1.1 [leaf2]=10.0.1.2)
-declare -A PEER_LEAF=([leaf1]=leaf2 [leaf2]=leaf1)
+LEAVES=(leaf1 leaf2 rail1 rail2)
+declare -A LOOPBACK=([spine1]=10.0.0.1 [spine2]=10.0.0.2 [leaf1]=10.0.1.1 [leaf2]=10.0.1.2 [rail1]=10.0.1.3 [rail2]=10.0.1.4)
+declare -A PEER_LEAF=([leaf1]=leaf2 [leaf2]=leaf1 [rail1]=rail2 [rail2]=rail1)
+declare -A FABRIC_LINKS=([spine1]=4 [spine2]=4 [leaf1]=2 [leaf2]=2 [rail1]=2 [rail2]=2)
 
 fails=0
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -49,6 +52,11 @@ group_established() { # node group expected
   [ "$n" -eq "$3" ]
 }
 
+# all <n> BFD sessions of a node are up
+bfd_up() { # node expected
+  [ "$(cli "$1" "info from state bfd network-instance default peer *" | grep -c "^ *session-state UP")" -eq "$2" ]
+}
+
 # ping a loopback from inside the node's default network-instance, sourced from its own loopback
 loopback_ping() { # node target_ip
   docker exec "$LAB-$1" ip netns exec srbase-default ping -c1 -W1 -I "${LOOPBACK[$1]}" "$2"
@@ -71,7 +79,9 @@ done
 
 echo "== 1. Underlay (eBGP, loopbacks, ECMP)"
 for n in "${SPINES[@]}" "${LEAVES[@]}"; do
-  check "$n: 2/2 underlay eBGP sessions established" group_established "$n" underlay 2
+  k=${FABRIC_LINKS[$n]}
+  check "$n: $k/$k underlay eBGP sessions established" group_established "$n" underlay "$k"
+  check "$n: $k/$k BFD sessions up" bfd_up "$n" "$k"
 done
 for n in "${LEAVES[@]}"; do
   for t in "${!LOOPBACK[@]}"; do
@@ -83,7 +93,8 @@ done
 
 echo "== 2. Overlay (iBGP EVPN via route reflectors)"
 for n in "${SPINES[@]}" "${LEAVES[@]}"; do
-  check "$n: 2/2 overlay iBGP EVPN sessions established" group_established "$n" overlay 2
+  k=$([[ $n == spine* ]] && echo "${#LEAVES[@]}" || echo 2)
+  check "$n: $k/$k overlay iBGP EVPN sessions established" group_established "$n" overlay "$k"
 done
 
 echo "== 3. Tenants (fabricctl verify, derived from intent/)"

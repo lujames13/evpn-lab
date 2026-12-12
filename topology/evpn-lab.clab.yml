@@ -1,5 +1,7 @@
-# EVPN/VXLAN lab - Milestone 3 (fabricctl: tenants from intent)
-# 2 spines + 2 leaves (Nokia SR Linux) + 7 Linux servers + 1 Linux peering gateway
+# EVPN/VXLAN lab - Milestone 4 (AI fabric: rail-optimized backend + SoftGate NAT)
+# 2 spines + 2 frontend leaves + 2 rail leaves (Nokia SR Linux), 7 frontend servers,
+# 4 GPU servers (2 backend NICs each), 1 Linux gateway (SoftGate), 1 internet stand-in,
+# 1 patch panel container on rail1-spine1 (to fail that link the way real links fail)
 #
 #            spine1 (AS65100)        spine2 (AS65100)
 #             e1-1   e1-2             e1-1   e1-2
@@ -13,6 +15,14 @@
 #             e1-1   e1-2   e1-3     e1-1   e1-2   e1-3   e1-4       e1-5
 #              |      |      |        |      |      |      |          |
 #            host1  host2  host6    host3  host4  host5  softgate1  host7
+#
+# GPU backend (east-west), rail-optimized: NIC i of every GPU server is cabled to rail leaf i.
+#
+#            spine1 e1-3 --- patch1 --- e1-49 rail1 e1-50 --- e1-3 spine2
+#            spine1 e1-4 -------------- e1-49 rail2 e1-50 --- e1-4 spine2
+#            rail1 e1-1..e1-4 -> gpu1..gpu4 eth1      rail2 e1-1..e1-4 -> gpu1..gpu4 eth2
+#
+# North-south: softgate1 eth2 --- internet eth1 (198.51.100.0/24, RFC 5737 test range)
 #
 # Which tenant a server belongs to is NOT set here: fabricctl configures the leaf ports
 # and the servers from intent/ (make deploy ends with fabricctl apply). host6 and host7
@@ -45,6 +55,14 @@ topology:
       kind: nokia_srlinux
       startup-config: ../configs/leaf2.cfg
       ports: ["57402:57400", "8402:443"]
+    rail1:
+      kind: nokia_srlinux
+      startup-config: ../configs/rail1.cfg
+      ports: ["57403:57400", "8403:443"]
+    rail2:
+      kind: nokia_srlinux
+      startup-config: ../configs/rail2.cfg
+      ports: ["57404:57400", "8404:443"]
 
     # Tenant-facing servers ("GPU servers"), cabled but not configured.
     host1: {kind: linux}
@@ -57,7 +75,35 @@ topology:
 
     # softgate1: Linux gateway between VPCs (and, in milestone 4, NAT / elastic IPs).
     # fabricctl adds one VLAN per peered VPC and the routes between them.
-    softgate1: {kind: linux}
+    softgate1:
+      kind: linux
+      image: evpn-lab/softgate:1   # make image
+    # GPU servers: eth1 -> rail1, eth2 -> rail2. Unassigned until a cluster claims them.
+    gpu1: {kind: linux}
+    gpu2: {kind: linux}
+    gpu3: {kind: linux}
+    gpu4: {kind: linux}
+
+    # The outside world, as seen from softgate1. Routes the elastic IP pool back to it.
+    internet:
+      kind: linux
+      exec:
+        - ip addr add 198.51.100.2/24 dev eth1
+        - ip addr add 198.51.100.3/24 dev eth1   # more outside endpoints for the
+        - ip addr add 198.51.100.4/24 dev eth1   # RFC 4787 mapping and filtering tests
+        - ip route add 203.0.113.0/24 via 198.51.100.1
+
+    # A transparent L2 patch panel in the middle of rail1-spine1. Real links fail in two
+    # ways: carrier loss (both ends see the link go down) and silent loss (link stays up,
+    # frames vanish, e.g. a bad optic or a fault in the transport between the two ends).
+    # A plain veth can only do the first, so the metrics fail this link here.
+    patch1:
+      kind: linux
+      exec:
+        - ip link add br0 type bridge
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set br0 up
 
   links:
     # Fabric links (underlay, /31 point-to-point)
@@ -74,3 +120,19 @@ topology:
     - endpoints: ["leaf2:e1-3", "host5:eth1"]
     - endpoints: ["leaf2:e1-4", "softgate1:eth1"]
     - endpoints: ["leaf2:e1-5", "host7:eth1"]
+    # Rail leaves (GPU backend), same /31 scheme
+    - endpoints: ["spine1:e1-3", "patch1:eth1"]   # 10.1.0.8/31, through patch1
+    - endpoints: ["patch1:eth2", "rail1:e1-49"]
+    - endpoints: ["spine1:e1-4", "rail2:e1-49"]   # 10.1.0.10/31
+    - endpoints: ["spine2:e1-3", "rail1:e1-50"]   # 10.1.0.12/31
+    - endpoints: ["spine2:e1-4", "rail2:e1-50"]   # 10.1.0.14/31
+    - endpoints: ["rail1:e1-1", "gpu1:eth1"]
+    - endpoints: ["rail1:e1-2", "gpu2:eth1"]
+    - endpoints: ["rail1:e1-3", "gpu3:eth1"]
+    - endpoints: ["rail1:e1-4", "gpu4:eth1"]
+    - endpoints: ["rail2:e1-1", "gpu1:eth2"]
+    - endpoints: ["rail2:e1-2", "gpu2:eth2"]
+    - endpoints: ["rail2:e1-3", "gpu3:eth2"]
+    - endpoints: ["rail2:e1-4", "gpu4:eth2"]
+    # North-south
+    - endpoints: ["softgate1:eth2", "internet:eth1"]
