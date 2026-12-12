@@ -7,7 +7,7 @@ automated, multi-tenant fabric modeled on how GPU clouds isolate and onboard ten
 **What it demonstrates**
 - Data center fabric design: eBGP underlay (RFC 7938), iBGP EVPN overlay with route reflectors, VXLAN, ECMP.
 - Hard multi-tenancy: per-tenant VPCs (VRF + L3VNI), overlapping tenant IPs, EVPN Type-5, VPC peering through a gateway.
-- Intent-based automation: `fabricctl` (Python, pydantic, Jinja2, gNMI) turns a 10-line tenant file into 50 lines of switch config, pushed in one transaction per switch; a new tenant is reachable in ~12 s.
+- Intent-based automation: `fabricctl` (Python, pydantic, Jinja2, gNMI) turns a 10-line tenant file into 50 lines of switch config, pushed in one transaction per switch; 9 classes of configuration mistakes rejected before they reach a switch, and 0 packets lost by existing tenants across 20 add/remove cycles.
 - Proof over claims: every milestone ships `make verify` (46 checks today, including a tenant isolation matrix generated from intent), a golden test that reproduces the hand-built config line for line, and "break it on purpose" experiments.
 - Field-engineering habits: root-causing a silent config-load failure; proving with packet captures that a route-leaking peering design dropped traffic despite a correct control plane (root cause not found), then switching to a gateway design and documenting both.
 
@@ -43,7 +43,7 @@ needs to be installed on the host besides Docker.
 |---|---|---|
 | 1 | [L2 EVPN/VXLAN over an eBGP fabric](docs/milestone-1.md): eBGP underlay (RFC 7938) with ECMP, iBGP EVPN overlay via spine route reflectors, VLAN→VNI L2 segment, automated verification, failure experiments | ✅ |
 | 2 | [L3 multi-tenancy (VPCs)](docs/milestone-2.md): VRF + L3VNI per tenant, EVPN Type-5, overlapping IPs, VPC peering via a Linux gateway, isolation matrix | ✅ |
-| 3 | [Abstraction & automation (`fabricctl`)](docs/milestone-3.md): tenant YAML intent → validation + ID allocation → generated config (146/146 lines identical to the hand-built M2) → one gNMI transaction per leaf → intent-derived verification; new tenant reachable in 12 s | ✅ |
+| 3 | [Abstraction & automation (`fabricctl`)](docs/milestone-3.md): tenant YAML intent → validation + ID allocation → generated config (146/146 lines identical to the hand-built M2) → one gNMI transaction per leaf → intent-derived verification; hitless for existing tenants (0 of 16,800 probe packets lost) | ✅ |
 | 4 | **AI fabric**: rail-optimized GPU backend (east-west), frontend with SoftGate NAT / elastic IPs (north-south), server-cluster templates | planned |
 | 5 | **Solutions-architect package**: discovery questionnaire, HLD, PoC plan, ROI one-pager, product feedback | planned |
 

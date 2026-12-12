@@ -41,8 +41,8 @@ test: ## Unit + golden tests (no lab needed)
 test-lab: ## End-to-end test against the running lab (adds and removes a tenant)
 	uv run pytest -m lab
 
-metrics: ## Measure the figures quoted in the docs (provisioning time, config lines)
-	uv run python scripts/metrics.py
+metrics: ## Measure the figures quoted in the docs (config cost, provisioning time, hitless change; N=20)
+	uv run python scripts/metrics.py $(or $(N),20)
 
 cli: ## Open the SR Linux CLI on a node: make cli NODE=spine1
 	docker exec -it clab-evpn-lab-$(NODE) sr_cli

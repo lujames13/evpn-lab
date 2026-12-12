@@ -1,6 +1,8 @@
 {
-  "measured_at": "2026-12-12 20:20",
-  "runs": 5,
+  "measured_at": "2026-12-12 21:12",
+  "environment": "single-host container lab (containerlab, SR Linux 26.7.2 containers, Docker Desktop on WSL2)",
+  "runs": 20,
+  "percentiles": "nearest-rank; no p99 (sample too small)",
   "config_cost": {
     "m2_intent_lines": 39,
     "m2_switch_lines": 146,
@@ -8,59 +10,350 @@
       "leaf1": 51,
       "leaf2": 95
     },
-    "initech_intent_lines": 10,
-    "initech_switch_lines": 50,
-    "initech_switch_lines_by_leaf": {
+    "new_tenant_intent_lines": 10,
+    "new_tenant_intent_files": 1,
+    "new_tenant_switch_lines": 50,
+    "new_tenant_switch_lines_by_leaf": {
       "leaf1": 25,
       "leaf2": 25
     },
-    "initech_devices_touched": 4,
-    "initech_ids_allocated": 6
+    "new_tenant_switches_touched": 2,
+    "new_tenant_ids_allocated": 6,
+    "new_tenant_ids_written_by_a_person": 0
   },
-  "initech_runs": [
+  "provisioning_time_s": {
+    "push_s": {
+      "p50": 3.33,
+      "p95": 3.89,
+      "min": 3.14,
+      "max": 4.14
+    },
+    "reachable_s": {
+      "p50": 13.07,
+      "p95": 15.1,
+      "min": 9.99,
+      "max": 16.85
+    },
+    "removal_s": {
+      "p50": 2.91,
+      "p95": 3.88,
+      "min": 2.73,
+      "max": 3.9
+    }
+  },
+  "hitless": {
+    "streams": [
+      "host1 -> 10.10.2.11 (acme)",
+      "host2 -> 10.10.2.21 (globex)",
+      "host5 -> 10.10.1.11 (shared->acme)"
+    ],
+    "packets_per_second_per_stream": 10,
+    "packets_sent_during_add": 12000,
+    "packets_lost_during_add": 0,
+    "packets_sent_during_removal": 4800,
+    "packets_lost_during_removal": 0,
+    "runs_with_any_loss": 0
+  },
+  "runs_detail": [
     {
-      "push_s": 3.52,
-      "reachable_s": 12.59,
-      "removal_s": 2.78
+      "push_s": 3.27,
+      "reachable_s": 11.17,
+      "removal_s": 2.89,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
     },
     {
-      "push_s": 3.21,
-      "reachable_s": 11.21,
-      "removal_s": 2.81
+      "push_s": 3.29,
+      "reachable_s": 13.48,
+      "removal_s": 3.39,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
     },
     {
       "push_s": 3.38,
-      "reachable_s": 12.25,
-      "removal_s": 2.72
+      "reachable_s": 12.74,
+      "removal_s": 2.79,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
     },
     {
-      "push_s": 3.13,
-      "reachable_s": 12.79,
-      "removal_s": 2.85
+      "push_s": 3.43,
+      "reachable_s": 14.73,
+      "removal_s": 2.76,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
     },
     {
       "push_s": 3.36,
-      "reachable_s": 11.97,
-      "removal_s": 2.78
+      "reachable_s": 13.52,
+      "removal_s": 3.08,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.38,
+      "reachable_s": 13.7,
+      "removal_s": 2.86,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.62,
+      "reachable_s": 10.01,
+      "removal_s": 2.86,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.3,
+      "reachable_s": 9.99,
+      "removal_s": 2.88,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.28,
+      "reachable_s": 11.51,
+      "removal_s": 3.02,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.3,
+      "reachable_s": 15.1,
+      "removal_s": 3.88,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 4.14,
+      "reachable_s": 12.08,
+      "removal_s": 2.91,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.24,
+      "reachable_s": 10.33,
+      "removal_s": 3.68,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.89,
+      "reachable_s": 14.01,
+      "removal_s": 3.9,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.65,
+      "reachable_s": 11.31,
+      "removal_s": 3.31,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.81,
+      "reachable_s": 14.67,
+      "removal_s": 3.16,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.6,
+      "reachable_s": 11.06,
+      "removal_s": 2.8,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.14,
+      "reachable_s": 16.85,
+      "removal_s": 2.73,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.14,
+      "reachable_s": 13.07,
+      "removal_s": 2.96,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.33,
+      "reachable_s": 13.27,
+      "removal_s": 2.73,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
+    },
+    {
+      "push_s": 3.16,
+      "reachable_s": 14.62,
+      "removal_s": 2.91,
+      "lost_during_add": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      },
+      "lost_during_removal": {
+        "acme": 0,
+        "globex": 0,
+        "shared->acme": 0
+      }
     }
-  ],
-  "initech_median": {
-    "push_s": 3.36,
-    "reachable_s": 12.25,
-    "removal_s": 2.78
-  },
-  "initech_range": {
-    "push_s": [
-      3.13,
-      3.52
-    ],
-    "reachable_s": [
-      11.21,
-      12.79
-    ],
-    "removal_s": [
-      2.72,
-      2.85
-    ]
-  }
+  ]
 }

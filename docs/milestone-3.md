@@ -8,7 +8,11 @@ make, or caught before they reach a switch.
 every manual step is a chance to leak one customer's traffic into another's. Milestone 2
 showed what a tenant costs by hand: 50 lines on two switches, six IDs that must not
 collide, and one wrong route target that merges two tenants without any error. This
-milestone replaces that with a small intent-based tool and measures the difference.
+milestone replaces that with a small intent-based tool. What it measures is what an
+intent tool changes for sure: which mistakes can no longer happen, how much a person
+has to write, and whether a change disturbs the tenants already running. Typing speed
+was never the bottleneck: in a real cloud, onboarding waits on review and scheduling,
+and that is a process question (section 8).
 
 ```
  intent/                      fabricctl                                       fabric
@@ -141,20 +145,53 @@ before it was replaced by the intent-driven checks.
 apply: switches 2.0s, servers 1.3s, total 3.3s
 ```
 
-### 4.3 Measurements (`make metrics`, 5 runs, written to `metrics/m3.json`)
+### 4.3 Measurements (`make metrics`, written to `metrics/m3.json`)
 
-| What | By hand (milestone 2) | With fabricctl |
+**Mistakes that can no longer reach a switch.** These are the headline, because each
+one, made by hand, gives a broken or leaking tenant and no error from the switch:
+
+| Mistake (by hand) | With fabricctl | Test |
 |---|---|---|
-| All milestone 2 tenants (3 VPCs, 5 V-Nets, 1 peering) | 146 switch lines + 9 SoftGate lines | **39 lines of intent** |
-| One new tenant (1 VPC, 2 V-Nets, 2 leaves) | 50 switch lines, 6 IDs to choose, 2 switches + 2 servers | **10 lines of intent**, 0 IDs to choose |
-| Push time, new tenant | — | **3.4 s** median (3.1–3.5) |
-| Time until the new tenant's servers reach each other | _manual run pending, see [procedure](m3-manual-timing.md)_ | **12.3 s** median (11.2–12.8) |
-| Remove a tenant | delete by hand, object by object | **2.8 s** median (2.7–2.9) |
-| Mistakes caught before the switch | none (the switch accepts a wrong RT) | 7 rule classes + unknown keys, each with a test |
+| Wrong route target (milestone 2, Break it #1) | Not expressible: no RT field, unknown keys rejected | `test_route_target_cannot_be_written` |
+| Same L3VNI for two VPCs | Rejected | `test_duplicate_l3vni` |
+| Same VLAN twice | Rejected | `test_duplicate_vlan` |
+| Overlapping subnets inside one VPC | Rejected | `test_overlapping_subnets_in_one_vpc` |
+| One server port in two V-Nets | Rejected | `test_server_port_claimed_twice` |
+| Port, server, VPC or gateway that doesn't exist | Rejected | `test_unknown_server`, `test_unknown_gateway_and_vpc_in_peering` |
+| Peering two VPCs with overlapping addresses | Rejected (needs NAT, milestone 4) | `test_peering_overlapping_vpcs_needs_nat` |
+| A V-Net stretched across leaves by accident | Rejected | `test_vnet_spanning_two_leaves` |
+| A live tenant renumbered, or a deleted tenant's VNI reused | Prevented by the lock | `test_lock_keeps_ids_when_a_tenant_is_inserted_before`, `test_deleted_tenant_ids_are_not_reused` |
 
-The gap between push (3.4 s) and reachable (12.3 s) is the fabric, not the tool:
-Type-5 routes travelling leaf → route reflector → leaf, then ARP. Reporting the two
-separately keeps the tool's number honest.
+**What a person writes (deterministic, not sampled):**
+
+| One new tenant (1 VPC, 2 V-Nets on 2 leaves) | By hand (milestone 2) | With fabricctl |
+|---|---|---|
+| Lines written | 50 lines of switch config | **10 lines of intent** |
+| IDs chosen by a person | 6 (L3VNI, RT, 2 VLANs, 2 IRB indices) | **0** (6 allocated) |
+| Places edited | 2 switches + 2 servers | **1 file** |
+| All milestone 2 tenants (3 VPCs, 5 V-Nets, 1 peering) | 146 switch lines + 9 SoftGate lines | **39 lines of intent** |
+
+**The automation's own timing and impact** (n = 20, nearest-rank p95; no p99, 20 samples
+can't support it). Measured on a **single-host container lab**, so these are properties
+of the tool and of this lab, not of a hardware fabric (section 4.5):
+
+| New tenant | p50 | p95 | min–max |
+|---|---|---|---|
+| `apply` (validate, allocate, render, 2 gNMI transactions, servers) | 3.33 s | 3.89 s | 3.14–4.14 s |
+| Until the new tenant's servers reach each other | 13.07 s | 15.10 s | 9.99–16.85 s |
+| Removing the tenant again | 2.91 s | 3.88 s | 2.73–3.90 s |
+
+The gap between `apply` and reachable is the fabric, not the tool: Type-5 routes travel
+leaf → route reflector → leaf, then ARP. The two are reported separately on purpose.
+
+**Hitless change.** While the new tenant was added and removed 20 times, three existing
+flows kept pinging at 10 packets/s: acme across the fabric (host1 → host3), globex
+across the fabric (host2 → host4), and shared → acme through the SoftGate peering
+(host5 → host1). **0 of 12,000 packets were lost during the adds and
+0 of 4,800 during the removals** (0 of 20 runs had any loss).
+This is the property that matters most in a shared fabric: onboarding customer N+1 must
+not touch customers 1..N. It follows from the push design (one transaction per leaf,
+whose net change is only the new tenant's objects).
 
 ### 4.4 Rejected intent
 ```
@@ -165,6 +202,21 @@ intent rejected, 2 problem(s):
 All problems are reported at once, and nothing is pushed.
 
 ---
+
+### 4.5 What this lab can prove, and what it can't
+It **can** show that the control plane is built correctly (the right routes in the
+right VPC on the right leaf), that the automation workflow is correct and repeatable
+(validate → allocate → render → plan → apply → verify, all tested), that isolation
+holds (every allowed and denied path, derived from intent and tested after every
+change), and that a change does not disturb other tenants at the granularity of a
+10 packets/s probe.
+
+It **can't** show data-plane performance: throughput, tail latency (p99), RoCEv2 /
+lossless behaviour (PFC, ECN), or millisecond-scale convergence. The switches here are
+containers sharing one laptop's CPU, so timings include Docker and WSL overhead, and
+the forwarding path is software. Those numbers need a PoC on real switches with a
+traffic generator (for example RFC 2544 / RFC 2889 style tests, or GPU collective
+benchmarks such as NCCL tests), which is part of the PoC plan in milestone 5.
 
 ## 5. Break it on purpose
 
@@ -227,13 +279,29 @@ get two routes for the same prefix and silently send one tenant's traffic to the
 - **"Why a lock file?"** Allocation must be stable: adding a tenant must not renumber
   a live one, and a deleted tenant's VNI must not be handed to a new customer while
   stale routes might still exist somewhere.
-- **"What did you measure?"** Push 3.4 s, reachable 12.3 s, both medians of 5, reported
-  separately because the second includes EVPN convergence.
+- **"What did you measure, and what didn't you?"** Mainly what can no longer go wrong
+  (the RT field doesn't exist; seven classes of mistake rejected, each with a test) and
+  the deterministic cost: 10 lines and 0 IDs instead of 50 lines and 6 IDs. Times are
+  only for the automated side (3.3 s apply, 13.1 s to reachable, p50 of 20),
+  plus zero loss for existing tenants during changes. I deliberately didn't compare
+  against a stopwatch run of myself typing: n=1, self-measured, and typing isn't the real
+  bottleneck. Data-plane performance needs hardware, and I say so.
 - **Business angle:** onboarding drops from "an engineer, two switches and a checklist"
   to a reviewed ten-line file, and the isolation test for the new customer comes free.
   That is the pitch of a network automation platform for GPU clouds, built small.
 
 ## 8. Limits and next steps
+
+- **Scale curve:** measure `apply` time against the number of tenants (10, 50, 200) to
+  see how the delete-and-re-add transaction grows. In this lab that needs either more
+  server containers or a relaxed rule, because today every V-Net must have a server to
+  decide which leaf it lives on (an explicit `leaf:` field would allow server-less V-Nets).
+- **Process time, not typing time:** the business case for onboarding is about the
+  whole change process. It will be framed with the DORA metrics (lead time for changes,
+  change failure rate, time to restore), as estimates in the milestone 5 ROI document,
+  not as lab measurements. The lab supplies the inputs that can be measured: a tenant
+  change is one reviewed file, `plan` shows the exact diff before it happens, and
+  restoring is one `apply` of the previous commit.
 
 - The SoftGate forwards between all VPCs attached to it. With one peering that is
   correct; with several, it needs a forwarding policy (only listed pairs).
