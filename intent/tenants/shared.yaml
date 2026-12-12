@@ -1,0 +1,15 @@
+# Shared services (storage, DNS, image registry), peered with acme only.
+vpcs:
+  - name: shared
+    description: shared services
+    cidr: 10.99.0.0/24
+    l3vni: 50099
+    vnets:
+      - name: shared-1
+        subnet: 10.99.0.0/24
+        vlan: 991
+        servers: {host5: 10.99.0.10}
+
+peerings:
+  - vpcs: [acme, shared]
+    gateway: softgate1

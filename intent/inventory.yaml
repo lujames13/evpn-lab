@@ -1,0 +1,34 @@
+# Physical inventory: what is cabled where. Changes when hardware changes, not when
+# tenants come and go. Tenant intent lives in intent/tenants/.
+
+fabric:
+  rt_asn: 65000              # route targets are target:<rt_asn>:<L3VNI>
+  ecmp: 2                    # one path per spine
+  l3vni_pool: [50001, 50999]
+  vlan_pool: [100, 999]      # V-Net VLANs, unique across the fabric
+  transit_vlan_base: 1000    # peering transit VLAN = base + (L3VNI - 50000)
+  transit_supernet: 10.255.0.0/16
+  host_route: 10.0.0.0/8     # route servers install towards their V-Net gateway
+
+leaves:
+  leaf1:
+    gnmi: localhost:57401
+    jsonrpc: localhost:8401
+  leaf2:
+    gnmi: localhost:57402
+    jsonrpc: localhost:8402
+
+# Tenant-facing servers ("GPU servers"), one access port each. A server belongs to no
+# tenant until a V-Net in intent/tenants/ claims it.
+servers:
+  host1: {leaf: leaf1, port: ethernet-1/1}
+  host2: {leaf: leaf1, port: ethernet-1/2}
+  host6: {leaf: leaf1, port: ethernet-1/3}
+  host3: {leaf: leaf2, port: ethernet-1/1}
+  host4: {leaf: leaf2, port: ethernet-1/2}
+  host5: {leaf: leaf2, port: ethernet-1/3}
+  host7: {leaf: leaf2, port: ethernet-1/5}
+
+# Linux gateways between VPCs (SoftGate-style). One VLAN per attached VPC.
+gateways:
+  softgate1: {kind: softgate, leaf: leaf2, port: ethernet-1/4}

@@ -1,0 +1,13 @@
+vpcs:
+  - name: acme
+    cidr: 10.10.0.0/16
+    l3vni: 50001                 # pinned to match milestone 2; omit to auto-allocate
+    vnets:
+      - name: acme-1
+        subnet: 10.10.1.0/24
+        vlan: 101
+        servers: {host1: 10.10.1.11}
+      - name: acme-2
+        subnet: 10.10.2.0/24
+        vlan: 102
+        servers: {host3: 10.10.2.11}

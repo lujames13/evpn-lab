@@ -1,0 +1,15 @@
+# Written by fabricctl apply. IDs allocated to VPCs (L3VNI) and V-Nets (VLAN).
+# Entries are kept after a tenant is deleted, so an ID is never reused.
+l3vni:
+  acme: 50001
+  globex: 50002
+  initech: 50003
+  shared: 50099
+vlan:
+  acme-1: 101
+  acme-2: 102
+  globex-1: 201
+  globex-2: 202
+  initech-1: 100
+  initech-2: 103
+  shared-1: 991

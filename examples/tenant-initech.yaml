@@ -1,0 +1,12 @@
+# A new tenant, as a customer would request it: no IDs, no route targets, no VLANs.
+# fabricctl allocates everything else. Used by `make metrics` and the M3 walkthrough.
+vpcs:
+  - name: initech
+    cidr: 10.20.0.0/16
+    vnets:
+      - name: initech-1
+        subnet: 10.20.1.0/24
+        servers: {host6: 10.20.1.11}
+      - name: initech-2
+        subnet: 10.20.2.0/24
+        servers: {host7: 10.20.2.11}

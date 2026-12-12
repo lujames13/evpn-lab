@@ -3,3 +3,5 @@ clab-*/
 *.bak
 __pycache__/
 interview/
+.venv/
+.pytest_cache/
