@@ -1,5 +1,5 @@
-# EVPN/VXLAN lab - Milestone 2 (L3 multi-tenancy)
-# 2 spines + 2 leaves (Nokia SR Linux) + 5 Linux hosts (4 tenant "GPU servers" + 1 shared-services host)
+# EVPN/VXLAN lab - Milestone 3 (fabricctl: tenants from intent)
+# 2 spines + 2 leaves (Nokia SR Linux) + 7 Linux servers + 1 Linux peering gateway
 #
 #            spine1 (AS65100)        spine2 (AS65100)
 #             e1-1   e1-2             e1-1   e1-2
@@ -10,10 +10,13 @@
 #               |      /              \ |
 #             e1-49  e1-50          e1-49  e1-50
 #            leaf1 (AS65101)        leaf2 (AS65102)
-#             e1-1   e1-2            e1-1   e1-2   e1-3   e1-4
-#              |      |               |      |      |      |
-#            host1  host2           host3  host4  host5  softgate1
-#            acme   globex          acme   globex shared (acme<->shared peering)
+#             e1-1   e1-2   e1-3     e1-1   e1-2   e1-3   e1-4       e1-5
+#              |      |      |        |      |      |      |          |
+#            host1  host2  host6    host3  host4  host5  softgate1  host7
+#
+# Which tenant a server belongs to is NOT set here: fabricctl configures the leaf ports
+# and the servers from intent/ (make deploy ends with fabricctl apply). host6 and host7
+# start unassigned, like GPU servers waiting in the pool for the next customer.
 #
 name: evpn-lab
 
@@ -32,71 +35,29 @@ topology:
     spine2:
       kind: nokia_srlinux
       startup-config: ../configs/spine2.cfg
+    # Leaves publish gNMI and JSON-RPC on localhost: with Docker Desktop the lab
+    # management network is not reachable from WSL, published ports are.
     leaf1:
       kind: nokia_srlinux
       startup-config: ../configs/leaf1.cfg
+      ports: ["57401:57400", "8401:443"]
     leaf2:
       kind: nokia_srlinux
       startup-config: ../configs/leaf2.cfg
+      ports: ["57402:57400", "8402:443"]
 
-    # Tenant hosts ("GPU servers"). Each sends tagged frames for its V-Net and routes
-    # 10.0.0.0/8 via the V-Net gateway on its leaf. acme and globex reuse the same subnets.
-    #   host  tenant   V-Net     VLAN  address        gateway
-    #   host1 acme     acme-1    101   10.10.1.11/24  10.10.1.1  (leaf1)
-    #   host2 globex   globex-1  201   10.10.1.21/24  10.10.1.1  (leaf1)
-    #   host3 acme     acme-2    102   10.10.2.11/24  10.10.2.1  (leaf2)
-    #   host4 globex   globex-2  202   10.10.2.21/24  10.10.2.1  (leaf2)
-    #   host5 shared   shared-1  991   10.99.0.10/24  10.99.0.1  (leaf2)
-    host1:
-      kind: linux
-      exec:
-        - ip link add link eth1 name eth1.101 type vlan id 101
-        - ip addr add 10.10.1.11/24 dev eth1.101
-        - ip link set eth1.101 up
-        - ip route add 10.0.0.0/8 via 10.10.1.1
-    host2:
-      kind: linux
-      exec:
-        - ip link add link eth1 name eth1.201 type vlan id 201
-        - ip addr add 10.10.1.21/24 dev eth1.201
-        - ip link set eth1.201 up
-        - ip route add 10.0.0.0/8 via 10.10.1.1
-    host3:
-      kind: linux
-      exec:
-        - ip link add link eth1 name eth1.102 type vlan id 102
-        - ip addr add 10.10.2.11/24 dev eth1.102
-        - ip link set eth1.102 up
-        - ip route add 10.0.0.0/8 via 10.10.2.1
-    host4:
-      kind: linux
-      exec:
-        - ip link add link eth1 name eth1.202 type vlan id 202
-        - ip addr add 10.10.2.21/24 dev eth1.202
-        - ip link set eth1.202 up
-        - ip route add 10.0.0.0/8 via 10.10.2.1
-    host5:
-      kind: linux
-      exec:
-        - ip link add link eth1 name eth1.991 type vlan id 991
-        - ip addr add 10.99.0.10/24 dev eth1.991
-        - ip link set eth1.991 up
-        - ip route add 10.0.0.0/8 via 10.99.0.1
+    # Tenant-facing servers ("GPU servers"), cabled but not configured.
+    host1: {kind: linux}
+    host2: {kind: linux}
+    host3: {kind: linux}
+    host4: {kind: linux}
+    host5: {kind: linux}
+    host6: {kind: linux}
+    host7: {kind: linux}
 
     # softgate1: Linux gateway between VPCs (and, in milestone 4, NAT / elastic IPs).
-    # One VLAN per VPC on its uplink; it routes acme <-> shared and nothing else.
-    softgate1:
-      kind: linux
-      exec:
-        - sysctl -w net.ipv4.ip_forward=1
-        - ip link add link eth1 name eth1.1001 type vlan id 1001
-        - ip addr add 10.255.1.1/31 dev eth1.1001
-        - ip link set eth1.1001 up
-        - ip link add link eth1 name eth1.1099 type vlan id 1099
-        - ip addr add 10.255.99.1/31 dev eth1.1099
-        - ip link set eth1.1099 up
-        - ip route add 10.10.0.0/16 via 10.255.1.0
-        - ip route add 10.99.0.0/24 via 10.255.99.0
+    # fabricctl adds one VLAN per peered VPC and the routes between them.
+    softgate1: {kind: linux}
 
   links:
     # Fabric links (underlay, /31 point-to-point)
@@ -104,10 +65,12 @@ topology:
     - endpoints: ["spine1:e1-2", "leaf2:e1-49"]   # 10.1.0.2/31
     - endpoints: ["spine2:e1-1", "leaf1:e1-50"]   # 10.1.0.4/31
     - endpoints: ["spine2:e1-2", "leaf2:e1-50"]   # 10.1.0.6/31
-    # Access links (hosts)
+    # Access links (servers and gateway), see intent/inventory.yaml
     - endpoints: ["leaf1:e1-1", "host1:eth1"]
     - endpoints: ["leaf1:e1-2", "host2:eth1"]
+    - endpoints: ["leaf1:e1-3", "host6:eth1"]
     - endpoints: ["leaf2:e1-1", "host3:eth1"]
     - endpoints: ["leaf2:e1-2", "host4:eth1"]
     - endpoints: ["leaf2:e1-3", "host5:eth1"]
     - endpoints: ["leaf2:e1-4", "softgate1:eth1"]
+    - endpoints: ["leaf2:e1-5", "host7:eth1"]
